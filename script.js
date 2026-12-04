@@ -1,6 +1,6 @@
 'use strict';
-/* Everything the host and narrator say. make_voice.py records these, so edit here and re-run it.
-   A line is either the caption text, or [caption, spoken] when the voice needs a different spelling. */
+/* Everything the host and narrator say. make_voice.py records these with ElevenLabs, so edit here and re-run it.
+   A line is either the caption text (spoken exactly as written), or [caption, spoken] when the voice needs different wording. */
 
 // Cutscene scripts set the mood only, so they never give away an answer.
 const INTRO=[
@@ -29,7 +29,7 @@ const HOST_LINES={
  'wrong-3':'So close, but no.',
  'rightwas-1':'The right answer was…',
  'fifty-1':'Computer, please take away two wrong answers.',
- 'ask-1':['Let’s ask the class! Hold up one finger for A, two for B, three for C, or four for D.','Let’s ask the class! Hold up one finger for Ay, two for Bee, three for See, or four for Dee.'],
+ 'ask-1':['Let’s ask the class! Hold up one finger for A, two for B, three for C, or four for D.','Let’s ask the class! Hold up one finger for answer A, two for B, three for C, or four for D.'],
  'clue-1':'Here’s a clue.',
  'change-1':'Changing your mind? That’s allowed.',
  'endwin-1':'And that’s the show! Congratulations to our winners.',

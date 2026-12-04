@@ -7,16 +7,7 @@ const $=id=>document.getElementById(id);
 const money=n=>'$'+n.toLocaleString('en-US');
 let nTeams=2, S=null, pending=0, shown=-1, heard=4; // heard: how many answers the host has announced
 
-// Cutscene scripts set the mood only, so they never give away an answer.
-const INTRO=[
- {scene:'storm',kicker:'Tonight',title:'A storm is gathering',line:'Before we open “The Storm,” let us see what you remember.'},
- {scene:'twin',kicker:'The challenge',title:'Two stories. Twenty questions.',line:'Read closely. The right answer is usually hiding in the words themselves.'},
- {scene:'studio',kicker:'Live from the classroom',title:'Chopin Millionaire',line:'Lights up. Your seats are waiting.'}];
-const ACTS={
- 0:{scene:'window',kicker:'Round one',title:'The Story of an Hour',line:'An open window. A comfortable armchair. One hour.'},
- 8:{scene:'parlor',kicker:'Round two',title:'The Kiss',line:'Drawn curtains, a low fire, and deep shadows.'},
- 16:{scene:'twin',kicker:'Final round',title:'Side by Side',line:'Two women, two stories. What connects them?'}};
-const OUTRO=[{scene:'storm',kicker:'Next',title:'“The Storm”',line:'Take Chopin’s ideas with you. The clouds are rolling in.'}];
+// Cutscene scripts (INTRO, ACTS, OUTRO) and host lines live in script.js.
 const sceneFor=i=>i<8?'window':i<16?'parlor':'twin';
 
 const turns=t=>Math.floor(20/S.teams.length)+(t<20%S.teams.length?1:0);
@@ -32,7 +23,8 @@ function clearSave(){try{localStorage.removeItem(KEY);}catch(e){}}
 function restart(el,cls){el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);}
 function cancelSuspense(){clearTimeout(pending);pending=0;$('game').classList.remove('suspense');FX.tension(0);}
 function show(id){
-  cancelSuspense();Host.stop();
+  cancelSuspense();Host.stop();$('skipRead').hidden=true;$('poll').hidden=true;
+  if($('host').parentNode!==$('stage'))$('stage').append($('host'));
   ['splash','start','game','end'].forEach(x=>$(x).hidden=x!==id);
   document.body.dataset.view=id;
   $('banner').classList.remove('go');$('prize').classList.remove('go');
@@ -62,16 +54,20 @@ function start(){
 // Shows the round cutscene when a new round begins, then the question board.
 function enterQuestion(withAct){
   const go=()=>{show('game');FX.setScene(sceneFor(S.i));shown=-1;heard=S.done?4:0;render();if(!S.done)hostReads();else Host.say('Here’s how that one went.');
-    if(S.teams.length>1&&!S.done){$('banner').textContent=teamName(S.i%S.teams.length)+'’s turn';restart($('banner'),'go');}};
+    if(S.teams.length>1&&!S.done){const r=$('answers').getBoundingClientRect();  // answers are still hidden, so the banner sweeps through their empty space
+      $('banner').style.top=(r.height?r.top+r.height/2:innerHeight*.5)+'px';$('banner').textContent=teamName(S.i%S.teams.length)+'’s turn';restart($('banner'),'go');}};
   if(withAct&&ACTS[S.i]){show('game');heard=0;render();FX.play([ACTS[S.i]],go);}else go();
 }
 
 function hostReads(){
-  const i=S.i;
-  Host.read(i,S.order[i],()=>FX.set.host,pos=>{
+  const i=S.i,n=S.teams.length,t=i%n;
+  $('skipRead').hidden=false;
+  Host.read(i,S.order[i],'team-'+(n===1?0:t+1),n===1?'Whole class':teamName(t),pos=>{
+    if(S.i!==i||pos<heard)return;
     heard=pos+1;const b=$('answers').children[pos];b.classList.remove('unsaid');b.classList.add('pop');FX.sfx('pop');
-  },()=>{heard=4;render();});
+  },()=>{if(S.i!==i)return;heard=4;$('skipRead').hidden=true;render();});
 }
+const rightLetter=()=>'ABCD'[S.order[S.i].indexOf(0)];
 function render(){
   const q=QUESTIONS[S.i], t=S.i%S.teams.length, team=S.teams[t], order=S.order[S.i], fresh=shown!==S.i;
   shown=S.i;
@@ -103,7 +99,7 @@ function render(){
     note.firstChild.textContent=S.pick===0?'Correct!':'Not quite.';note.lastElementChild.textContent=q.why;
     if(q.talk){const e=document.createElement('em');e.textContent='Think about it: '+q.talk;note.append(e);}}
   else note.textContent=S.help;
-  ['fifty','ask','clue'].forEach(id=>{$(id).disabled=heard<4||S.done||S.locked||!!team.used[id];$(id).title=team.used[id]?'Already used by this team':'';});
+  ['fifty','ask','clue'].forEach(id=>{$(id).disabled=heard<4||S.done||S.locked||!!team.used[id];$(id).title=team.used[id]?'Already used by this team':'';$(id).classList.toggle('used',!!team.used[id]);});
   const m=$('main');
   m.textContent=pending?'Revealing…':S.done?(S.i===19?'See results':'Next question'):S.locked?'Final answer! Reveal':'Lock it in';
   m.disabled=!!pending||(!S.done&&S.pick===null);
@@ -117,9 +113,10 @@ function advance(){
   if(pending||heard<4)return;
   if(!S.done){
     if(S.pick===null)return;
-    if(!S.locked){S.locked=true;$('game').classList.remove('cut');FX.sfx('lock');FX.tension(.6);save();render();return;}
+    if(!S.locked){S.locked=true;$('game').classList.remove('cut');FX.sfx('lock');FX.tension(.6);save();render();Host.line('final');return;}
     if(!FX.set.motion)return reveal();
     // A short drumroll before the answer is shown.
+    Host.stop();Host.say('…');
     pending=setTimeout(reveal,SUSPENSE_MS);$('game').classList.add('suspense');FX.tension(1);FX.sfx('suspense');render();
   }else if(S.i===19){clearSave();show('end');FX.play(OUTRO,finish);}
   else{Object.assign(S,{i:S.i+1,pick:null,locked:false,done:false,out:[],help:''});save();scrollTo(0,0);enterQuestion(true);}
@@ -127,12 +124,11 @@ function advance(){
 function reveal(){
   cancelSuspense();
   S.done=true;const t=S.i%S.teams.length;
-  Host.say(S.pick===0?'That’s correct!':'Not this time.');
   $('game').classList.add('revealed');
   if(S.pick===0){
-    S.teams[t].score++;FX.sfx('right');FX.burst(150);FX.cheer();
+    S.teams[t].score++;FX.sfx('right');FX.burst(150);FX.cheer();Host.line('right');
     $('prize').textContent=money(winnings(t));restart($('prize'),'go');
-  }else{S.missed.push(S.i);FX.sfx('wrong');FX.shake();}
+  }else{S.missed.push(S.i);FX.sfx('wrong');FX.shake();const L=rightLetter();Host.line('wrong',[350,{key:'rightwas-1',cap:`The right answer was ${L}.`},{key:'letter-'+L}]);}
   save();render();
   $('note').scrollIntoView({block:'nearest'});
 }
@@ -142,10 +138,31 @@ function lifeline(kind){
   team.used[kind]=true;
   let msg;
   if(kind==='fifty'){S.out=shuffle([1,2,3]).slice(0,2);if(S.out.includes(S.pick))S.pick=null;$('game').classList.add('cut');msg='50:50: two wrong answers removed.';}
-  else if(kind==='ask'){$('game').classList.remove('cut');msg='Ask the Class: everyone votes by holding up 1 finger for A, 2 for B, 3 for C, or 4 for D. The team still decides.';}
+  else if(kind==='ask'){$('game').classList.remove('cut');msg='';openPoll();}
   else{$('game').classList.remove('cut');msg='Clue: '+QUESTIONS[S.i].clue;}
   FX.sfx('life');
-  S.help=S.help?S.help+' '+msg:msg;save();render();
+  Host.line(kind,kind==='clue'?[{key:'q'+String(S.i+1).padStart(2,'0')+'-clue',cap:QUESTIONS[S.i].clue}]:[]);
+  if(msg)S.help=S.help?S.help+' '+msg:msg;save();render();
+}
+// Ask the Class: the teacher types the number of raised hands per letter and the bars follow.
+function openPoll(){
+  const order=S.order[S.i];
+  $('pollBars').innerHTML=order.map((ai,pos)=>S.out.includes(ai)?'':`<div class="pcol"><span class="pct">0%</span><div class="pbar"><i></i></div><b>${'ABCD'[pos]}</b><input type="number" min="0" max="999" value="0" inputmode="numeric" aria-label="Hands for ${'ABCD'[pos]}"><div class="pstep"><button type="button" data-d="-1" aria-label="One fewer for ${'ABCD'[pos]}">−</button><button type="button" data-d="1" aria-label="One more for ${'ABCD'[pos]}">+</button></div></div>`).join('');
+  const inputs=[...$('pollBars').querySelectorAll('input')];
+  const update=()=>{const v=inputs.map(x=>Math.max(0,+x.value||0)),tot=v.reduce((a,b)=>a+b,0);
+    $('pollBars').querySelectorAll('.pcol').forEach((c,k)=>{const p=tot?Math.round(v[k]/tot*100):0;c.querySelector('i').style.height=p+'%';c.querySelector('.pct').textContent=p+'%';});};
+  inputs.forEach(x=>{x.oninput=update;x.onfocus=()=>x.select();});
+  // −/+ for tapping on a smartboard with no keyboard
+  $('pollBars').querySelectorAll('.pstep button').forEach(b=>b.onclick=()=>{const x=b.closest('.pcol').querySelector('input');x.value=Math.min(999,Math.max(0,(+x.value||0)+ +b.dataset.d));update();FX.sfx('hover');});
+  $('poll').hidden=false;inputs[0].focus();
+}
+function closePoll(){
+  if($('poll').hidden)return;
+  const cols=[...$('pollBars').querySelectorAll('.pcol')];
+  const res=cols.map(c=>c.querySelector('b').textContent+' '+c.querySelector('.pct').textContent).join(' · ');
+  $('poll').hidden=true;
+  const msg=cols.some(c=>c.querySelector('.pct').textContent!=='0%')?'Class vote: '+res+'. The team still decides.':'Ask the Class: the team still decides.';
+  S.help=S.help?S.help+' '+msg:msg;save();render();FX.sfx('select');
 }
 function finish(){
   show('end');FX.setScene('studio');
@@ -155,10 +172,12 @@ function finish(){
   $('end').innerHTML=`<h1 class="foil">${title}</h1>
   <div class="podium">${rank.map((r,k)=>{const first=best>0&&r.s/r.of===best;return `<div class="step${first?' first':''}" style="min-height:${100+Math.round(70*r.s/r.of)}px;animation-delay:${.2+k*.18}s"><span>${first?'★ ':''}${teamName(r.n)}</span><strong>${money(r.w)}</strong><small>${r.s} / ${r.of} correct</small></div>`;}).join('')}</div>
   ${S.teams.length===3?'<p class="tag"><small>Teams had different numbers of turns, so the winner is decided by share of questions correct.</small></p>':''}
-  <div class="sheet"><h2>Before we read “The Storm”</h2><ul><li>Which idea showed up in both stories: freedom, marriage, hidden desire, or irony?</li><li>Judging by the title, what might the weather have to do with a character’s feelings?</li><li>Predict one thing a Chopin character might want but not say aloud.</li></ul></div>
+  <div class="sheet endsheet"><div id="endStage"></div><div><h2>Before we read “The Storm”</h2><ul><li>Which idea showed up in both stories: freedom, marriage, hidden desire, or irony?</li><li>Judging by the title, what might the weather have to do with a character’s feelings?</li><li>Predict one thing a Chopin character might want but not say aloud.</li></ul></div></div>
   ${S.missed.length?`<details><summary>Review ${S.missed.length} missed question${S.missed.length>1?'s':''}</summary><ul>${S.missed.map(i=>`<li><strong>${i+1}. ${QUESTIONS[i].q}</strong><br>Answer: ${QUESTIONS[i].a[0]}<br>${QUESTIONS[i].why}</li>`).join('')}</ul></details>`:'<p class="tag">No missed questions. Impressive!</p>'}
   <div class="row"><button class="primary" id="again">Back to menu</button></div>`;
+  $('endStage').append($('host'));  // the host presents the discussion questions
   $('again').onclick=menu;FX.sfx('fanfare');if(best>0)FX.cheer();
+  Host.line(S.teams.length===1?(best>0?'endclass':'endzero'):best===0?'endzero':top.length>1?'endtie':'endwin');
   if(best>0){FX.burst(160,innerWidth*.25,innerHeight*.5);FX.burst(160,innerWidth*.75,innerHeight*.5);}
 }
 function fullscreen(){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.().catch(()=>{});}
@@ -166,7 +185,7 @@ function applySettings(){
   const s=FX.set;
   document.querySelectorAll('[data-set]').forEach(b=>{const on=s[b.dataset.set];b.textContent=on?'On':'Off';b.setAttribute('aria-pressed',on);b.setAttribute('aria-label',b.parentNode.firstChild.textContent+': '+b.textContent);});
   $('sound').textContent='Sound: '+(s.sfx||s.music||s.host?'on':'off');
-  Host.audio.muted=!s.host;
+  Host.refresh();
   document.body.classList.toggle('still',!s.motion);
   FX.saveSet();FX.music();
 }
@@ -182,7 +201,10 @@ document.querySelectorAll('.fullBtn').forEach(b=>b.onclick=fullscreen);
 $('go').onclick=start;
 $('resume').onclick=()=>{S=load();if(S){S.missed=S.missed||[];enterQuestion(false);}};
 $('main').onclick=advance;
-$('back').onclick=()=>{if(pending)return;S.locked=false;FX.tension(0);save();render();};
+$('back').onclick=()=>{if(pending)return;S.locked=false;FX.tension(0);save();render();Host.line('change');};
+$('skipRead').onclick=()=>Host.skip();
+$('pollDone').onclick=closePoll;
+FX.onShot=s=>Host.narrate(s);FX.onEnd=()=>Host.stop();
 ['fifty','ask','clue'].forEach(k=>$(k).onclick=()=>lifeline(k));
 $('quit').onclick=menu;
 $('sound').onclick=()=>{const on=!(FX.set.sfx||FX.set.music||FX.set.host);FX.set.sfx=FX.set.music=FX.set.host=on;applySettings();};
@@ -193,6 +215,7 @@ addEventListener('keydown',e=>{
   const k=e.key.toLowerCase(), f=document.activeElement;
   FX.unlock();
   if(e.repeat){if(k==='enter'||k===' ')e.preventDefault();return;}
+  if(!$('poll').hidden){if(k==='escape'||(k==='enter'&&f.tagName!=='BUTTON')){e.preventDefault();closePoll();}return;}
   if(k==='f')return fullscreen();
   if(FX.cine.on){
     if(k==='escape'){e.preventDefault();FX.end();}
@@ -203,6 +226,7 @@ addEventListener('keydown',e=>{
   if(!$('splash').hidden){e.preventDefault();return intro();}
   if(!$('start').hidden){if(k==='escape')panel('menuMain');return;}
   if($('game').hidden)return;
+  if(k===' '&&Host.reading){e.preventDefault();Host.skip();return;}
   const pos='abcd'.indexOf(k);
   if(k.length===1&&pos>=0)choose(S.order[S.i][pos]);
   else if(k==='enter'){
@@ -212,5 +236,6 @@ addEventListener('keydown',e=>{
   }
 });
 // Mouse clicks should not leave focus on a button, so Enter keeps driving the game.
-addEventListener('click',e=>{if(e.detail&&e.target.closest('#game button,#cine button'))document.activeElement.blur();});
+// mouse clicks drop the focus ring from the clicked button, but never steal focus a click handler moved elsewhere
+addEventListener('click',e=>{const b=e.target.closest('#game button,#cine button');if(e.detail&&b&&document.activeElement===b)b.blur();});
 applySettings();show('splash');FX.setScene('storm');

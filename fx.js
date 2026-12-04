@@ -3,7 +3,7 @@
 const FX = (() => {
   const cv = document.getElementById('bg'), c = cv.getContext('2d');
   const TAU = Math.PI * 2, R = (a, b) => a + Math.random() * (b - a);
-  const set = { sfx: true, music: true, host: true, voice: false, motion: !matchMedia('(prefers-reduced-motion: reduce)').matches };
+  const set = { sfx: true, music: true, host: true, narrate: true, motion: !matchMedia('(prefers-reduced-motion: reduce)').matches };
   try { Object.assign(set, JSON.parse(localStorage.getItem('chopinShow.settings')) || {}); } catch (e) {}
   const saveSet = () => { try { localStorage.setItem('chopinShow.settings', JSON.stringify(set)); } catch (e) {} };
 
@@ -19,8 +19,10 @@ const FX = (() => {
   const embers = many(50, () => ({ x: Math.random(), y: Math.random(), v: R(.05, .15), p: R(0, TAU), r: R(.8, 2.2) }));
   const clouds = many(34, i => ({ x: R(-.2, 1.2), y: R(-.05, .5), r: R(.09, .24), s: R(.003, .014), d: i % 3 }));
 
+  // quality drops a step when frames run slow (older classroom computers): 0 full, 1 normal, 2 low
+  let quality = 0, slowRuns = 0, frames = 0, spent = 0;
   function resize() {
-    const d = Math.min(devicePixelRatio || 1, 1.5);
+    const d = [Math.min(devicePixelRatio || 1, 1.5), 1, .6][quality];
     W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; c.setTransform(d, 0, 0, d, 0, 0);
   }
   addEventListener('resize', resize); resize();
@@ -244,13 +246,15 @@ const FX = (() => {
     if (document.body.dataset.view === 'game' && !cine.on) { c.fillStyle = `rgba(3,4,18,${.16 + tension * .34})`; c.fillRect(0, 0, W, H); }
     const v = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .35, W / 2, H / 2, Math.max(W, H) * .78);
     v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(0,0,0,${.62 + tension * .25})`); c.fillStyle = v; c.fillRect(0, 0, W, H);
-    grain(); drawParts(dt);
+    if (quality < 2) grain(); drawParts(dt);
+    if (real < .25) { frames++; spent += real; }
+    if (frames >= 90) { const slow = spent / frames > 1 / 42; slowRuns = slow ? slowRuns + 1 : 0; frames = spent = 0; if (slowRuns >= 2 && quality < 2) { quality++; slowRuns = 0; resize(); } }
     requestAnimationFrame(frame);
   }
   function setScene(name) { if (name === scene) return; wipe(); prev = scene; scene = name; mix = set.motion ? 0 : 1; nextBolt = t + .7; flash = 0; }
 
   /* ---------- audio: everything synthesised ---------- */
-  let ac = null, out = null, musicGain = null, sfxGain = null, verb = null, rainGain = null, musicTimer = null, beat = 0, noise = null;
+  let off = 0, ac = null, out = null, musicGain = null, sfxGain = null, verb = null, rainGain = null, musicTimer = null, beat = 0, noise = null;
   function build(context) {
     ac = context;
     out = ac.createDynamicsCompressor(); out.threshold.value = -14; out.ratio.value = 5; out.connect(ac.destination);
@@ -266,18 +270,18 @@ const FX = (() => {
   }
   function ctx() { if (!ac) build(new AudioContext()); if (ac.state === 'suspended') ac.resume(); return ac; }
   function tone(f, at, dur, vol, type, dest) {
-    const o = ac.createOscillator(), g = ac.createGain(), s = ac.currentTime + at;
+    const o = ac.createOscillator(), g = ac.createGain(), s = ac.currentTime + off + at;
     o.type = type || 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(.0001, s); g.gain.exponentialRampToValueAtTime(vol, s + .02); g.gain.exponentialRampToValueAtTime(.0001, s + dur);
     o.connect(g); g.connect(dest || sfxGain); g.connect(verb); o.start(s); o.stop(s + dur + .05);
   }
   // piano-like note: a few decaying partials through a closing filter
   function piano(f, at, dur, vol, dest) {
-    const s = ac.currentTime + at, lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(Math.min(9000, f * 9), s); lp.frequency.exponentialRampToValueAtTime(f * 2, s + dur);
+    const s = ac.currentTime + off + at, lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(Math.min(9000, f * 9), s); lp.frequency.exponentialRampToValueAtTime(f * 2, s + dur);
     lp.connect(dest || sfxGain); lp.connect(verb);
     [[1, 1], [2.001, .42], [3.004, .18], [4.01, .08]].forEach(([m, v], k) => { const o = ac.createOscillator(), g = ac.createGain(), d = dur / (1 + k * .6); o.type = 'sine'; o.frequency.value = f * m; g.gain.setValueAtTime(.0001, s); g.gain.exponentialRampToValueAtTime(vol * v, s + .008); g.gain.exponentialRampToValueAtTime(.0001, s + d); o.connect(g).connect(lp); o.start(s); o.stop(s + d + .05); });
   }
   function hiss(at, dur, vol, freq, type) {
-    const o = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), s = ac.currentTime + at;
+    const o = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), s = ac.currentTime + off + at;
     o.buffer = noise; f.type = type || 'lowpass'; f.frequency.setValueAtTime(freq, s); f.frequency.exponentialRampToValueAtTime(Math.max(40, freq * .25), s + dur);
     g.gain.setValueAtTime(vol, s); g.gain.exponentialRampToValueAtTime(.0001, s + dur); o.connect(f).connect(g); g.connect(sfxGain); g.connect(verb); o.start(s); o.stop(s + dur);
   }
@@ -296,22 +300,52 @@ const FX = (() => {
   };
   function applause(at, dur) { for (let i = 0; i < dur * 42; i++) { const d = i / 42 + Math.random() * .03; hiss(at + d, .05, .035 * Math.sin(Math.PI * Math.min(1, i / (dur * 42) * .85 + .08)), R(1100, 3200), 'bandpass'); } }
   function sfx(name) { if (!set.sfx || !ac) return; try { ctx(); SFX[name](); } catch (e) {} }
-  // Original pieces, one per scene: [seconds per step, steps per bar, chords].
+  // Original pieces. Chords are four bars of triads (Hz); steps are eighth notes.
+  // Layers: pad (held chord), bass, piano arpeggio, light percussion. 'board' is the thinking bed under questions.
   const SCORE = {
-    studio: [.3, 8, [[220, 261.6, 329.6], [174.6, 220, 261.6], [196, 246.9, 293.7], [164.8, 207.7, 246.9]]],
-    window: [.34, 8, [[261.6, 329.6, 392], [220, 261.6, 329.6], [174.6, 220, 261.6], [196, 246.9, 293.7]]],
-    parlor: [.36, 6, [[146.8, 174.6, 220], [196, 233.1, 293.7], [220, 277.2, 329.6], [146.8, 174.6, 220]]],
-    twin: [.32, 8, [[196, 233.1, 293.7], [155.6, 196, 233.1], [174.6, 220, 261.6], [146.8, 185, 220]]],
-    storm: [.42, 8, [[130.8, 155.6, 196], [103.8, 130.8, 155.6], [116.5, 146.8, 174.6], [98, 123.5, 146.8]]]
+    studio: { bpm: 104, steps: 8, chords: [[220, 261.6, 329.6], [174.6, 220, 261.6], [196, 246.9, 293.7], [164.8, 207.7, 246.9]], arp: [0, 1, 2, 1, 0, 2, 1, 2], drums: 1, pad: .8 },
+    window: { bpm: 80, steps: 8, chords: [[261.6, 329.6, 392], [220, 261.6, 329.6], [174.6, 220, 261.6], [196, 246.9, 293.7]], arp: [0, 2, 1, 2, 0, 2, 1, 2], drums: 0, pad: 1 },
+    parlor: { bpm: 132, steps: 6, chords: [[146.8, 174.6, 220], [196, 233.1, 293.7], [220, 277.2, 329.6], [146.8, 174.6, 220]], arp: [0, -1, 1, -1, 2, -1], drums: 0, pad: .8 },
+    twin: { bpm: 88, steps: 8, chords: [[196, 233.1, 293.7], [155.6, 196, 233.1], [174.6, 220, 261.6], [146.8, 185, 220]], arp: [0, 1, 2, 1, 2, 1, 0, 1], drums: 0, pad: 1 },
+    storm: { bpm: 66, steps: 8, chords: [[130.8, 155.6, 196], [103.8, 130.8, 155.6], [116.5, 146.8, 174.6], [98, 123.5, 146.8]], arp: [0, -1, 2, -1, 1, -1, 2, -1], drums: 0, pad: 1.2 },
+    board: { bpm: 96, steps: 8, chords: [[110, 130.8, 164.8], [110, 130.8, 164.8], [87.3, 110, 130.8], [98, 123.5, 146.8]], arp: [-1, -1, -1, -1, -1, -1, 2, -1], drums: 2, pad: .7, pulse: true }
   };
-  function note(name, n) {
-    const [step, len, chords] = SCORE[name], ch = chords[(n / len | 0) % 4], i = n % len;
-    if (i === 0) { piano(ch[0] / 2, 0, step * len * 1.1, .09, musicGain); tone(ch[2], 0, step * len, .01, 'sine', musicGain); }
-    if (len === 6) { if (i === 2 || i === 4) { piano(ch[1], 0, .7, .035, musicGain); piano(ch[2], 0, .7, .03, musicGain); } if (i % 2 === 0) piano(ch[(n / 2 | 0) % 3] * 2, .02, 1, .055, musicGain); }
-    else { piano(ch[[0, 1, 2, 1, 0, 2, 1, 2][i]] * (i > 3 ? 2 : 1), 0, 1.1, .045, musicGain); if (i === 6 && (n / len | 0) % 2) piano(ch[2] * 4, 0, 1.6, .028, musicGain); }
+  function padChord(freqs, at, dur, vol) {
+    const s = ac.currentTime + off + at, f = ac.createBiquadFilter(), g = ac.createGain();
+    f.type = 'lowpass'; f.frequency.setValueAtTime(700, s); f.frequency.linearRampToValueAtTime(1300, s + dur * .5); f.frequency.linearRampToValueAtTime(800, s + dur);
+    g.gain.setValueAtTime(.0001, s); g.gain.linearRampToValueAtTime(vol, s + .6); g.gain.setValueAtTime(vol, s + dur - .2); g.gain.linearRampToValueAtTime(.0001, s + dur + .5);
+    f.connect(g); g.connect(musicGain); g.connect(verb);
+    freqs.forEach(fr => [-7, 7].forEach(cents => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = fr; o.detune.value = cents; o.connect(f); o.start(s); o.stop(s + dur + .6); }));
+  }
+  function kick(at, vol) {
+    const s = ac.currentTime + off + at, o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.setValueAtTime(120, s); o.frequency.exponentialRampToValueAtTime(42, s + .14);
+    g.gain.setValueAtTime(vol, s); g.gain.exponentialRampToValueAtTime(.0001, s + .22); o.connect(g).connect(musicGain); o.start(s); o.stop(s + .25);
+  }
+  function hat(at, vol) {
+    const s = ac.currentTime + off + at, o = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    o.buffer = noise; f.type = 'highpass'; f.frequency.value = 7000; g.gain.setValueAtTime(vol, s); g.gain.exponentialRampToValueAtTime(.0001, s + .045);
+    o.connect(f).connect(g).connect(musicGain); o.start(s, Math.random()); o.stop(s + .05);
+  }
+  function pluck(f, at, vol) {
+    const s = ac.currentTime + off + at, o = ac.createOscillator(), lp = ac.createBiquadFilter(), g = ac.createGain();
+    o.type = 'sawtooth'; o.frequency.value = f; lp.type = 'lowpass'; lp.frequency.setValueAtTime(900, s); lp.frequency.exponentialRampToValueAtTime(140, s + .2);
+    g.gain.setValueAtTime(vol, s); g.gain.exponentialRampToValueAtTime(.0001, s + .24); o.connect(lp).connect(g).connect(musicGain); o.start(s); o.stop(s + .26);
+  }
+  // Schedules one eighth-note step of a piece and returns its length in seconds.
+  function note(name, n, hot) {
+    const sc = SCORE[name], step = 60 / sc.bpm / 2, bar = n / sc.steps | 0, i = n % sc.steps, ch = sc.chords[bar % 4];
+    if (i === 0) { padChord(ch, 0, step * sc.steps, .006 * sc.pad); piano(ch[0] / 2, 0, step * sc.steps, .08, musicGain); }
+    if (sc.pulse) pluck(ch[0] / 2, 0, i % 2 ? .05 : .08 + hot * .04);
+    else if (i === sc.steps / 2) piano(ch[0] / 2, 0, step * 3, .05, musicGain);
+    const a = sc.arp[i];
+    if (a >= 0) piano(ch[a] * (i >= sc.steps / 2 ? 2 : 1) * (sc.pulse ? 4 : 1), .005, sc.pulse ? 1.6 : 1.1, sc.pulse ? .03 : .045, musicGain);
+    if (sc.steps === 6 && (i === 2 || i === 4)) { piano(ch[1], 0, .5, .03, musicGain); piano(ch[2], 0, .5, .026, musicGain); }
+    if (sc.drums === 1) { if (i % 4 === 0) kick(0, .22); if (i % 2) hat(0, .02); }
+    if (sc.drums === 2) { if (i % 4 === 0) kick(0, .16 + hot * .1); hat(0, i % 2 ? .012 : .022 + hot * .015); }
     return step;
   }
-  let nextAt = 0, ducked = false;
+  let nextAt = 0, ducked = false, mood = '';
   function music() {
     clearInterval(musicTimer); musicTimer = null;
     if (!ac) return;
@@ -320,30 +354,21 @@ const FX = (() => {
       if (document.hidden || ac.state !== 'running') return;
       rainGain.gain.setTargetAtTime(set.sfx && scene === 'storm' ? .05 : 0, ac.currentTime, .6);
       if (!set.music || ac.currentTime < nextAt) return;
-      musicGain.gain.setTargetAtTime(ducked ? .5 : tension > .5 ? .35 : voiceOn() ? .8 : 2.2, ac.currentTime, .3);
-      nextAt = ac.currentTime + note(scene, beat++) - .05;
-    }, 60);
+      // under a question the thinking bed plays; elsewhere each scene has its own piece
+      const want = document.body.dataset.view === 'game' && !cine.on ? 'board' : scene;
+      if (want !== mood) { mood = want; beat = 0; }
+      musicGain.gain.setTargetAtTime(ducked ? .55 : tension > .5 ? .9 : 2.2, ac.currentTime, .3);
+      nextAt = ac.currentTime + note(mood, beat++, tension > .5 ? 1 : 0) - .05;
+    }, 40);
   }
   function unlock() { try { const fresh = !ac; ctx(); if (fresh) music(); } catch (e) {} }
   // Renders audio without speakers so levels can be checked.
   async function measure(name) {
-    const keep = [ac, out, musicGain, sfxGain, verb, rainGain, noise], off = new OfflineAudioContext(2, 44100 * 5, 44100);
-    build(off); if (SCORE[name]) note(name, 0), piano(SCORE[name][2][0][1], .3, 1, .045, musicGain); else SFX[name]();
+    const keep = [ac, out, musicGain, sfxGain, verb, rainGain, noise], octx = new OfflineAudioContext(2, 44100 * 5, 44100);
+    build(octx); if (SCORE[name]) { const st = 60 / SCORE[name].bpm / 2; for (let k = 0; k < SCORE[name].steps * 2; k++) { off = k * st; note(name, k, 0); } off = 0; } else SFX[name]();
     [ac, out, musicGain, sfxGain, verb, rainGain, noise] = keep;
-    const a = (await off.startRendering()).getChannelData(0); let peak = 0, sum = 0; for (const v of a) { peak = Math.max(peak, Math.abs(v)); sum += v * v; }
+    const a = (await octx.startRendering()).getChannelData(0); let peak = 0, sum = 0; for (const v of a) { peak = Math.max(peak, Math.abs(v)); sum += v * v; }
     return { peak: +peak.toFixed(3), rms: +Math.sqrt(sum / a.length).toFixed(4) };
-  }
-
-  /* ---------- narrator (the browser's own speech voice) ---------- */
-  const voiceOn = () => set.voice && cine.on && 'speechSynthesis' in window && speechSynthesis.speaking;
-  function hush() { if ('speechSynthesis' in window) speechSynthesis.cancel(); }
-  function speak(text) {
-    hush(); if (!set.voice || !('speechSynthesis' in window)) return;
-    const u = new SpeechSynthesisUtterance(text), v = speechSynthesis.getVoices().filter(x => x.lang.startsWith('en'));
-    u.voice = v.find(x => /Samantha|Daniel|Karen|Google US English/.test(x.name)) || v[0] || null; u.rate = .94;
-    // wait for the narrator to finish before moving on
-    u.onend = () => { if (cine.on) { clearTimeout(cine.timer); cine.timer = setTimeout(next, 1800); } };
-    speechSynthesis.speak(u);
   }
 
   /* ---------- cutscenes ---------- */
@@ -365,7 +390,7 @@ const FX = (() => {
     cine.typer = setInterval(() => { n++; el('cineLine').textContent = s.line.slice(0, n); if (n >= s.line.length) clearInterval(cine.typer); }, 24);
     // auto-advance leaves generous reading time after the line has typed out
     cine.timer = setTimeout(next, 4800 + s.line.length * 70);
-    sfx('whoosh'); speak(`${s.title}. ${s.line}`);
+    sfx('whoosh'); if (api.onShot) api.onShot(s);
   }
   function next() {
     if (!cine.on) return;
@@ -375,12 +400,13 @@ const FX = (() => {
   }
   function end() {
     if (!cine.on) return;
-    cine.on = false; hush(); clearInterval(cine.typer); clearTimeout(cine.timer); el('cine').hidden = true; document.body.classList.remove('cine');
+    cine.on = false; if (api.onEnd) api.onEnd(); clearInterval(cine.typer); clearTimeout(cine.timer); el('cine').hidden = true; document.body.classList.remove('cine');
     const d = cine.done; cine.done = null; if (d) d();
   }
   function abort() { cine.done = null; end(); }
 
   requestAnimationFrame(frame);
-  return { duck: v => { ducked = v; if (ac) musicGain.gain.setTargetAtTime(v ? .5 : 2.2, ac.currentTime, .15); }, measure, cheer: () => { if (set.motion) cheer = 1; }, set, saveSet, setScene, burst, sfx, unlock, music, play, next, end, abort, cine,
+  const api = { get quality() { return quality; }, hold: ms => { if (!cine.on) return; clearTimeout(cine.timer); cine.timer = setTimeout(next, ms); }, duck: v => { ducked = v; if (ac) musicGain.gain.setTargetAtTime(v ? .5 : 2.2, ac.currentTime, .15); }, measure, cheer: () => { if (set.motion) cheer = 1; }, set, saveSet, setScene, burst, sfx, unlock, music, play, next, end, abort, cine,
     clear: () => { parts.length = 0; }, tension: v => { tensionTo = v; }, shake: () => { if (set.motion) shake = .7; }, get scene() { return scene; } };
+  return api;
 })();

@@ -33,7 +33,7 @@
   <div class="sheet" id="menuHow" hidden>
     <h2>How to play</h2>
     <ul>
-      <li>Your host reads the four answers aloud, and each appears as he announces it.</li>
+      <li>Your host reads each question, then the four answers. Each answer appears as he announces it. Press <strong>Space</strong> to skip his reading.</li>
       <li>Teams take turns. Talk it over, pick an answer, then <strong>lock it in</strong>.</li>
       <li>Each correct answer moves your team one rung up its own money ladder. A miss costs nothing, and nobody is eliminated.</li>
       <li>Each team gets each lifeline once: <strong>50:50</strong>, <strong>Ask the Class</strong>, and <strong>Clue</strong>.</li>
@@ -46,7 +46,7 @@
     <div class="setting"><span>Sound effects</span><button data-set="sfx"></button></div>
     <div class="setting"><span>Music</span><button data-set="music"></button></div>
     <div class="setting"><span>Host voice</span><button data-set="host"></button></div>
-    <div class="setting"><span>Narrator voice</span><button data-set="voice"></button></div>
+    <div class="setting"><span>Cutscene narration</span><button data-set="narrate"></button></div>
     <div class="setting"><span>Animation</span><button data-set="motion"></button></div>
     <div class="row" style="margin-top:18px"><button data-back>Back</button><button class="fullBtn">Full screen</button></div>
   </div>
@@ -54,18 +54,17 @@
 
 <div id="game" class="view" hidden>
   <main>
-    <div class="top"><div id="teams"></div><span class="sp"></span>
+    <div class="top"><div id="teams"></div><div id="meta"></div>
       <button id="sound">Sound: on</button><button class="fullBtn">Full screen</button><button id="quit">Menu</button></div>
     <div id="progress" aria-hidden="true"></div>
-    <div id="meta"></div>
     <div id="stage"><div id="host"><div id="hostArt"></div><p id="bubble" aria-live="off"></p></div></div>
-    <div id="card"><blockquote id="quote"></blockquote><h2 id="question"></h2></div>
-    <div id="answers"></div>
+    <div id="qrow" class="rail"><div id="card"><blockquote id="quote"></blockquote><h2 id="question"></h2></div></div>
+    <div id="answers" class="rail"></div>
     <div id="note" aria-live="polite" hidden></div>
     <div id="bar">
-      <button id="fifty">50:50</button><button id="ask">Ask the Class</button><button id="clue">Clue</button>
+      <button id="fifty" class="life"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>50:50</button><button id="ask" class="life"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8.5" r="3.2" fill="currentColor"/><circle cx="16.5" cy="7.5" r="2.7" fill="currentColor" opacity=".7"/><path d="M2 20.5c0-4.2 2.7-6.6 6-6.6s6 2.4 6 6.6z" fill="currentColor"/><path d="M15 20.5c0-2.6-.7-4.6-1.9-5.9.8-.4 1.7-.6 2.9-.6 3 0 5.6 2.2 5.6 6.5z" fill="currentColor" opacity=".7"/></svg>Ask the Class</button><button id="clue" class="life"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M14.6 14.6L20.5 20.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>Clue</button>
       <span class="sp"></span>
-      <button id="back" hidden>Change</button><button class="primary" id="main"></button>
+      <button id="skipRead" hidden title="Space">Skip reading ▸▸</button><button id="back" hidden>Change</button><button class="primary" id="main"></button>
     </div>
   </main>
   <aside id="ladderBox"><h3>Money ladder</h3><ol id="ladder" aria-label="Money ladder"></ol></aside>
@@ -73,6 +72,14 @@
 
 <section id="end" class="screen view" hidden></section>
 
+<div id="poll" hidden role="dialog" aria-labelledby="pollTitle">
+  <div class="sheet pollbox">
+    <h2 id="pollTitle">Ask the Class</h2>
+    <p class="tag">Hold up 1 finger for A, 2 for B, 3 for C, or 4 for D. Type how many hands you see.</p>
+    <div id="pollBars"></div>
+    <div class="row"><button class="primary" id="pollDone">Done</button></div>
+  </div>
+</div>
 <div id="wipe" aria-hidden="true"></div>
 <div id="banner" aria-hidden="true"></div>
 <div id="prize" aria-hidden="true"></div>
@@ -84,6 +91,7 @@
 <canvas id="fxTop" aria-hidden="true"></canvas>
 
 <script src="questions.js"></script>
+<script src="script.js"></script>
 <script src="fx.js"></script>
 <script src="voice.js"></script>
 <script src="host.js"></script>

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chopin Millionaire</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23111a52'/><path d='M18 4L8 18h7l-2 10 11-15h-7z' fill='%23ffc53d'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+
+<section id="splash" class="screen view">
+  <h1 class="logo"><small>A warm-up gameshow</small><span class="foil">Chopin<br>Millionaire</span></h1>
+  <button class="pulse" id="begin">Click or press any key</button>
+</section>
+
+<section id="start" class="screen view" hidden>
+  <h1 class="logo"><small>Who wants to be a</small><span class="foil">Chopin Millionaire?</span></h1>
+  <p class="tag">20 questions on “The Story of an Hour” and “The Kiss,” before the storm arrives.</p>
+  <div class="menu" id="menuMain">
+    <button class="primary" id="resume" hidden>Continue saved game</button>
+    <button class="primary" id="toTeams">New game</button>
+    <button id="toHow">How to play</button>
+    <button id="toSet">Settings</button>
+    <button id="replay">Watch the intro</button>
+  </div>
+  <div class="sheet" id="menuTeams" hidden>
+    <h2>Who is playing?</h2>
+    <div class="row" id="count" role="group" aria-label="Number of teams"></div>
+    <div class="row" style="margin-top:20px"><button data-back>Back</button><button class="primary" id="go">Start the show</button></div>
+  </div>
+  <div class="sheet" id="menuHow" hidden>
+    <h2>How to play</h2>
+    <ul>
+      <li>Your host reads the four answers aloud, and each appears as he announces it.</li>
+      <li>Teams take turns. Talk it over, pick an answer, then <strong>lock it in</strong>.</li>
+      <li>Each correct answer moves your team one rung up its own money ladder. A miss costs nothing, and nobody is eliminated.</li>
+      <li>Each team gets each lifeline once: <strong>50:50</strong>, <strong>Ask the Class</strong>, and <strong>Clue</strong>.</li>
+      <li>Keys: <strong>A–D</strong> choose, <strong>Enter</strong> lock in or continue, <strong>F</strong> full screen, <strong>Esc</strong> skip a cutscene.</li>
+    </ul>
+    <div class="row" style="margin-top:14px"><button data-back>Back</button></div>
+  </div>
+  <div class="sheet" id="menuSet" hidden>
+    <h2>Settings</h2>
+    <div class="setting"><span>Sound effects</span><button data-set="sfx"></button></div>
+    <div class="setting"><span>Music</span><button data-set="music"></button></div>
+    <div class="setting"><span>Host voice</span><button data-set="host"></button></div>
+    <div class="setting"><span>Narrator voice</span><button data-set="voice"></button></div>
+    <div class="setting"><span>Animation</span><button data-set="motion"></button></div>
+    <div class="row" style="margin-top:18px"><button data-back>Back</button><button class="fullBtn">Full screen</button></div>
+  </div>
+</section>
+
+<div id="game" class="view" hidden>
+  <main>
+    <div class="top"><div id="teams"></div><span class="sp"></span>
+      <button id="sound">Sound: on</button><button class="fullBtn">Full screen</button><button id="quit">Menu</button></div>
+    <div id="progress" aria-hidden="true"></div>
+    <div id="meta"></div>
+    <div id="stage"><div id="host"><div id="hostArt"></div><p id="bubble" aria-live="off"></p></div></div>
+    <div id="card"><blockquote id="quote"></blockquote><h2 id="question"></h2></div>
+    <div id="answers"></div>
+    <div id="note" aria-live="polite" hidden></div>
+    <div id="bar">
+      <button id="fifty">50:50</button><button id="ask">Ask the Class</button><button id="clue">Clue</button>
+      <span class="sp"></span>
+      <button id="back" hidden>Change</button><button class="primary" id="main"></button>
+    </div>
+  </main>
+  <aside id="ladderBox"><h3>Money ladder</h3><ol id="ladder" aria-label="Money ladder"></ol></aside>
+</div>
+
+<section id="end" class="screen view" hidden></section>
+
+<div id="wipe" aria-hidden="true"></div>
+<div id="banner" aria-hidden="true"></div>
+<div id="prize" aria-hidden="true"></div>
+<div id="cine" hidden role="dialog" aria-label="Cutscene">
+  <div class="letter"><button id="cineSkip">Skip ▸▸</button></div>
+  <div id="cineText"><p id="cineKicker"></p><h1 id="cineTitle" class="foil"></h1><p id="cineLine" aria-hidden="true"></p><p id="cineSr" class="sr" aria-live="polite"></p></div>
+  <div class="letter bottom"><span id="cineCount"></span><button id="cineNext" class="primary"></button></div>
+</div>
+<canvas id="fxTop" aria-hidden="true"></canvas>
+
+<script src="questions.js"></script>
+<script src="fx.js"></script>
+<script src="voice.js"></script>
+<script src="host.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
